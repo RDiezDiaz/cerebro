@@ -1,7 +1,7 @@
 import asyncio
 import discord
 from discord.ext import commands
-from config import DISCORD_TOKEN, OLLAMA_MODEL
+from config import DISCORD_TOKEN, GEMINI_MODEL
 
 class CerebroBot(commands.Bot):
     def __init__(self):
@@ -14,7 +14,7 @@ class CerebroBot(commands.Bot):
         await self.tree.sync()
 
     async def on_ready(self):
-        print(f"🧠 {self.user} está en línea | Modelo: {OLLAMA_MODEL}")
+        print(f"🧠 {self.user} está en línea | Modelo: {GEMINI_MODEL}")
 
 async def main():
     bot = CerebroBot()
