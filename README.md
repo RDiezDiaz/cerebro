@@ -1,2 +1,2 @@
 # 🧠 Cerebro
-AI Discord bot powered by cloud LLMs via Ollama.
+AI Discord bot powered by Google Gemini.

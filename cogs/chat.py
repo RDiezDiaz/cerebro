@@ -1,7 +1,7 @@
 import discord
 from discord import app_commands
 from discord.ext import commands
-from services.ollama import ask_cerebro
+from services.gemini import ask_cerebro
 
 class AIChat(commands.Cog):
     def __init__(self, bot: commands.Bot):
@@ -64,7 +64,6 @@ class AIChat(commands.Cog):
         })
         return conversation
 
-    # 1. Respuesta por mención (@Cerebro)
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message):
         if message.author.bot or not self._is_bot_called(message):
@@ -90,13 +89,11 @@ class AIChat(commands.Cog):
             except discord.Forbidden:
                 await message.reply("No tengo permiso de **Leer el historial de mensajes** en este canal.")
             except Exception as e:
-                await message.reply(f"Error al consultar Ollama Cloud: `{e}`")
+                await message.reply(f"Error al consultar Gemini: `{e}`")
 
-    # 2. Respuesta por Slash Command (/cerebro)
     @app_commands.command(name="cerebro", description="Haz una pregunta o pide ayuda a Cerebro")
     @app_commands.describe(mensaje="Lo que quieres preguntar o pedir a Cerebro")
     async def cerebro_slash(self, interaction: discord.Interaction, mensaje: str):
-        # Obligatorio: Discord exige responder en menos de 3 segundos; defer() evita el timeout mientras Ollama piensa
         await interaction.response.defer(thinking=True)
 
         try:
@@ -108,15 +105,13 @@ class AIChat(commands.Cog):
             )
             reply_text = await ask_cerebro(conversation)
 
-            # Primer bloque (hasta 2000 caracteres) cierra el defer()
             await interaction.followup.send(reply_text[:2000])
-            # Si la respuesta supera los 2000 caracteres, envía el resto en mensajes seguidos
             for i in range(2000, len(reply_text), 2000):
                 await interaction.followup.send(reply_text[i:i+2000])
         except discord.Forbidden:
             await interaction.followup.send("No tengo permiso de **Leer el historial de mensajes** en este canal.")
         except Exception as e:
-            await interaction.followup.send(f"Error al consultar Ollama Cloud: `{e}`")
+            await interaction.followup.send(f"Error al consultar Gemini: `{e}`")
 
 async def setup(bot: commands.Bot):
     await bot.add_cog(AIChat(bot))
