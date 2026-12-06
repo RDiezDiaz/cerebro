@@ -2,6 +2,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 from services.gemini import ask_cerebro
+from services.latex_renderer import extract_formulas_and_files
 
 class AIChat(commands.Cog):
     def __init__(self, bot: commands.Bot):
@@ -83,9 +84,15 @@ class AIChat(commands.Cog):
                     prompt=prompt,
                     before_message=message
                 )
-                reply_text = await ask_cerebro(conversation)
-                for i in range(0, len(reply_text), 2000):
-                    await message.reply(reply_text[i:i+2000])
+                raw_reply = await ask_cerebro(conversation)
+                reply_text, formula_files = extract_formulas_and_files(raw_reply)
+
+                chunks = [reply_text[i:i+2000] for i in range(0, max(len(reply_text), 1), 2000)]
+                for idx, chunk in enumerate(chunks):
+                    if idx == len(chunks) - 1 and formula_files:
+                        await message.reply(chunk, files=formula_files[:10])
+                    else:
+                        await message.reply(chunk)
             except discord.Forbidden:
                 await message.reply("No tengo permiso de **Leer el historial de mensajes** en este canal.")
             except Exception as e:
@@ -103,11 +110,15 @@ class AIChat(commands.Cog):
                 author_name=interaction.user.display_name,
                 prompt=mensaje.strip()
             )
-            reply_text = await ask_cerebro(conversation)
+            raw_reply = await ask_cerebro(conversation)
+            reply_text, formula_files = extract_formulas_and_files(raw_reply)
 
-            await interaction.followup.send(reply_text[:2000])
-            for i in range(2000, len(reply_text), 2000):
-                await interaction.followup.send(reply_text[i:i+2000])
+            chunks = [reply_text[i:i+2000] for i in range(0, max(len(reply_text), 1), 2000)]
+            for idx, chunk in enumerate(chunks):
+                if idx == len(chunks) - 1 and formula_files:
+                    await interaction.followup.send(chunk, files=formula_files[:10])
+                else:
+                    await interaction.followup.send(chunk)
         except discord.Forbidden:
             await interaction.followup.send("No tengo permiso de **Leer el historial de mensajes** en este canal.")
         except Exception as e:
