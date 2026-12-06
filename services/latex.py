@@ -1,55 +1,94 @@
+import asyncio
 import io
+import os
 import re
+import subprocess
+import tempfile
 import discord
-import matplotlib
-matplotlib.use("Agg")  # Modo sin interfaz gráfica (obligatorio en VPS)
-import matplotlib.pyplot as plt
 
 LATEX_BLOCK_PATTERN = re.compile(r"\$\$(.+?)\$\$", re.DOTALL)
 
-def render_latex_to_png(formula: str, index: int) -> discord.File:
-    clean_formula = formula.strip().replace("\n", " ")
+TEX_TEMPLATE = r"""
+\documentclass[preview,border=10pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsfonts,mathtools}
+\usepackage{xcolor}
+\definecolor{discordbg}{HTML}{2B2D31}
+\definecolor{discordfg}{HTML}{F2F3F5}
+\pagecolor{discordbg}
+\color{discordfg}
+\begin{document}
+\[
+%s
+\]
+\end{document}
+"""
 
-    fig = plt.figure(figsize=(0.01, 0.01), dpi=220)
-    fig.patch.set_facecolor("#2b2d31")  # Fondo oscuro a juego con Discord
+def _compile_latex_sync(formula: str, index: int) -> discord.File:
+    clean_formula = formula.strip()
+    tex_source = TEX_TEMPLATE % clean_formula
 
-    text = fig.text(
-        0.5, 0.5,
-        f"${clean_formula}$",
-        fontsize=16,
-        color="#f2f3f5",  # Texto blanco suave
-        ha="center",
-        va="center"
-    )
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tex_path = os.path.join(tmpdir, "formula.tex")
+        pdf_path = os.path.join(tmpdir, "formula.pdf")
+        png_prefix = os.path.join(tmpdir, "formula")
 
-    # Calcula el tamaño exacto de la fórmula para recortar los bordes sobrantes
-    fig.canvas.draw()
-    bbox = text.get_window_extent(renderer=fig.canvas.get_renderer())
-    width_in = (bbox.width / fig.dpi) + 0.35
-    height_in = (bbox.height / fig.dpi) + 0.25
-    fig.set_size_inches(width_in, height_in)
+        with open(tex_path, "w", encoding="utf-8") as f:
+            f.write(tex_source)
 
-    buf = io.BytesIO()
-    fig.savefig(buf, format="png", dpi=220, facecolor=fig.get_facecolor(), edgecolor="none")
-    plt.close(fig)
+        # Compila .tex -> .pdf
+        subprocess.run(
+            ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "formula.tex"],
+            cwd=tmpdir,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=True,
+            timeout=10
+        )
+
+        # Convierte .pdf -> .png a 300 DPI
+        subprocess.run(
+            ["pdftoppm", "-png", "-r", "300", "-singlefile", pdf_path, png_prefix],
+            cwd=tmpdir,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=True,
+            timeout=10
+        )
+
+        with open(f"{png_prefix}.png", "rb") as img_file:
+            buf = io.BytesIO(img_file.read())
+
     buf.seek(0)
-
     return discord.File(fp=buf, filename=f"formula_{index}.png")
 
-def extract_formulas_and_files(text: str) -> tuple[str, list[discord.File]]:
-    files: list[discord.File] = []
+async def extract_formulas_and_files(text: str) -> tuple[str, list[discord.File]]:
+    matches = list(LATEX_BLOCK_PATTERN.finditer(text))
+    if not matches:
+        return text, []
 
-    def _replace(match: re.Match) -> str:
+    files: list[discord.File] = []
+    replacements: list[str] = []
+
+    for match in matches:
         formula = match.group(1)
         idx = len(files) + 1
         try:
-            files.append(render_latex_to_png(formula, idx))
-            return f"\n*(Fórmula {idx} adjunta)*\n"
+            # Ejecuta pdflatex en un hilo aparte para no bloquear Discord
+            discord_file = await asyncio.to_thread(_compile_latex_sync, formula, idx)
+            files.append(discord_file)
+            replacements.append(f"\n*(Fórmula {idx})*\n")
         except Exception:
-            # Si una expresión tiene sintaxis no soportada por mathtext, deja el código legible
-            return f"\n```latex\n{formula.strip()}\n```\n"
+            replacements.append(f"\n```latex\n{formula.strip()}\n```\n")
 
-    cleaned_text = LATEX_BLOCK_PATTERN.sub(_replace, text)
-    # Limpia saltos de línea triples excesivos
-    cleaned_text = re.sub(r"\n{3,}", "\n\n", cleaned_text).strip()
+    # Reconstruye el texto sustituyendo cada bloque $$...$$ por su resultado
+    result_parts = []
+    last_end = 0
+    for match, rep in zip(matches, replacements):
+        result_parts.append(text[last_end:match.start()])
+        result_parts.append(rep)
+        last_end = match.end()
+    result_parts.append(text[last_end:])
+
+    cleaned_text = re.sub(r"\n{3,}", "\n\n", "".join(result_parts)).strip()
     return cleaned_text, files

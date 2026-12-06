@@ -85,7 +85,7 @@ class AIChat(commands.Cog):
                     before_message=message
                 )
                 raw_reply = await ask_cerebro(conversation)
-                reply_text, formula_files = extract_formulas_and_files(raw_reply)
+                reply_text, formula_files = await extract_formulas_and_files(raw_reply)
 
                 chunks = [reply_text[i:i+2000] for i in range(0, max(len(reply_text), 1), 2000)]
                 for idx, chunk in enumerate(chunks):
@@ -111,7 +111,7 @@ class AIChat(commands.Cog):
                 prompt=mensaje.strip()
             )
             raw_reply = await ask_cerebro(conversation)
-            reply_text, formula_files = extract_formulas_and_files(raw_reply)
+            reply_text, formula_files = await extract_formulas_and_files(raw_reply)
 
             chunks = [reply_text[i:i+2000] for i in range(0, max(len(reply_text), 1), 2000)]
             for idx, chunk in enumerate(chunks):

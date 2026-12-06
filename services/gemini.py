@@ -10,6 +10,7 @@ SYSTEM_PROMPT = (
     "Responde de forma clara, directa y útil. "
     "Cuando necesites escribir fórmulas matemáticas, ecuaciones o expresiones complejas, "
     "enciérralas siempre en bloques independientes usando dobles signos de dólar: $$ fórmula $$. "
+    "Para símbolos simples dentro de un párrafo, usa caracteres Unicode (como x², √, π, ±, ≈) en lugar de LaTeX."
 )
 
 async def ask_cerebro(conversation: list[dict]) -> str:
