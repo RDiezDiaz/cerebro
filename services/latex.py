@@ -12,24 +12,21 @@ LATEX_BLOCK_PATTERN = re.compile(
 )
 
 TEX_TEMPLATE = r"""
-\documentclass[border=0pt]{standalone}
+\documentclass[preview,border=10pt]{standalone}
 \usepackage[utf8]{inputenc}
 \usepackage{amsmath,amssymb,amsfonts,mathtools}
 \usepackage{xcolor}
 \definecolor{discordbg}{HTML}{2B2D31}
+\pagecolor{discordbg}
 \begin{document}
-\setlength{\fboxsep}{12pt}%
-\colorbox{discordbg}{%
-  \color{white}%
-  \begin{tabular}{@{}c@{}}
-  $\displaystyle %s $
-  \end{tabular}%
-}
+\[
+\color{white}
+%s
+\]
 \end{document}
 """
 
 def _compile_latex_sync(formula: str, index: int) -> discord.File:
-    # Limpia posibles delimitadores residuales si Gemini los puso dentro de ```latex ... ```
     clean_formula = formula.strip()
     clean_formula = re.sub(r"^\$\$|\$\$$", "", clean_formula).strip()
     clean_formula = re.sub(r"^\\\[|\\\]$", "", clean_formula).strip()
@@ -72,8 +69,6 @@ def _compile_latex_sync(formula: str, index: int) -> discord.File:
 
 async def extract_formulas_and_files(text: str) -> tuple[str, list[discord.File]]:
     matches = list(LATEX_BLOCK_PATTERN.finditer(text))
-    print(f"[LaTeX Debug] Bloques detectados: {len(matches)} | Respuesta cruda: {repr(text[:250])}")
-
     if not matches:
         return text, []
 
