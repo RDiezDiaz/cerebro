@@ -7,7 +7,7 @@ import tempfile
 import discord
 
 LATEX_BLOCK_PATTERN = re.compile(
-    r"(?:\$\$(.+?)\$\$|\\\[(.+?)\\\]|```(?:latex|tex|math)\s*\n(.+?)\n```)",
+    r"(?:\$\$(.+?)\$\$|\\\[(.+?)\\\]|```(?:latex|tex|math)?\s*(.+?)\s*```)",
     re.DOTALL | re.IGNORECASE
 )
 
@@ -15,24 +15,25 @@ TEX_TEMPLATE = r"""
 \documentclass[border=0pt]{standalone}
 \usepackage[utf8]{inputenc}
 \usepackage{amsmath,amssymb,amsfonts,mathtools}
-\usepackage{varwidth}
 \usepackage{xcolor}
 \definecolor{discordbg}{HTML}{2B2D31}
 \begin{document}
 \setlength{\fboxsep}{12pt}%
 \colorbox{discordbg}{%
-  \begin{varwidth}{25cm}%
   \color{white}%
-  \[
-  %s
-  \]
-  \end{varwidth}%
+  \begin{tabular}{@{}c@{}}
+  $\displaystyle %s $
+  \end{tabular}%
 }
 \end{document}
 """
 
 def _compile_latex_sync(formula: str, index: int) -> discord.File:
+    # Limpia posibles delimitadores residuales si Gemini los puso dentro de ```latex ... ```
     clean_formula = formula.strip()
+    clean_formula = re.sub(r"^\$\$|\$\$$", "", clean_formula).strip()
+    clean_formula = re.sub(r"^\\\[|\\\]$", "", clean_formula).strip()
+
     tex_source = TEX_TEMPLATE % clean_formula
 
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -51,7 +52,7 @@ def _compile_latex_sync(formula: str, index: int) -> discord.File:
             timeout=10
         )
         if result.returncode != 0:
-            print(f"[LaTeX Error] Fórmula:\n{clean_formula}\nLog:\n{result.stdout[-500:]}")
+            print(f"[LaTeX Error] Fórmula:\n{clean_formula}\nLog:\n{result.stdout[-600:]}")
             raise RuntimeError("Fallo al compilar LaTeX")
 
         subprocess.run(
@@ -71,6 +72,8 @@ def _compile_latex_sync(formula: str, index: int) -> discord.File:
 
 async def extract_formulas_and_files(text: str) -> tuple[str, list[discord.File]]:
     matches = list(LATEX_BLOCK_PATTERN.finditer(text))
+    print(f"[LaTeX Debug] Bloques detectados: {len(matches)} | Respuesta cruda: {repr(text[:250])}")
+
     if not matches:
         return text, []
 
@@ -78,13 +81,14 @@ async def extract_formulas_and_files(text: str) -> tuple[str, list[discord.File]
     replacements: list[str] = []
 
     for match in matches:
-        formula = match.group(1)
+        formula = next(g for g in match.groups() if g is not None)
         idx = len(files) + 1
         try:
             discord_file = await asyncio.to_thread(_compile_latex_sync, formula, idx)
             files.append(discord_file)
             replacements.append(f"\n*(Fórmula {idx})*\n")
-        except Exception:
+        except Exception as e:
+            print(f"[LaTeX Exception] {e}")
             replacements.append(f"\n```latex\n{formula.strip()}\n```\n")
 
     result_parts = []
