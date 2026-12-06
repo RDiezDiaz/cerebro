@@ -9,18 +9,17 @@ import discord
 LATEX_BLOCK_PATTERN = re.compile(r"\$\$(.+?)\$\$", re.DOTALL)
 
 TEX_TEMPLATE = r"""
-\documentclass[preview,border=10pt]{standalone}
+\documentclass[border=0pt]{standalone}
 \usepackage[utf8]{inputenc}
 \usepackage{amsmath,amssymb,amsfonts,mathtools}
 \usepackage{xcolor}
 \definecolor{discordbg}{HTML}{2B2D31}
-\definecolor{discordfg}{HTML}{F2F3F5}
-\pagecolor{discordbg}
-\color{discordfg}
 \begin{document}
-\[
-%s
-\]
+\setlength{\fboxsep}{12pt}%
+\colorbox{discordbg}{%
+  \color{white}%
+  $\displaystyle %s $%
+}
 \end{document}
 """
 
@@ -36,7 +35,6 @@ def _compile_latex_sync(formula: str, index: int) -> discord.File:
         with open(tex_path, "w", encoding="utf-8") as f:
             f.write(tex_source)
 
-        # Compila .tex -> .pdf
         subprocess.run(
             ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "formula.tex"],
             cwd=tmpdir,
@@ -46,7 +44,6 @@ def _compile_latex_sync(formula: str, index: int) -> discord.File:
             timeout=10
         )
 
-        # Convierte .pdf -> .png a 300 DPI
         subprocess.run(
             ["pdftoppm", "-png", "-r", "300", "-singlefile", pdf_path, png_prefix],
             cwd=tmpdir,
@@ -74,14 +71,12 @@ async def extract_formulas_and_files(text: str) -> tuple[str, list[discord.File]
         formula = match.group(1)
         idx = len(files) + 1
         try:
-            # Ejecuta pdflatex en un hilo aparte para no bloquear Discord
             discord_file = await asyncio.to_thread(_compile_latex_sync, formula, idx)
             files.append(discord_file)
             replacements.append(f"\n*(Fórmula {idx})*\n")
         except Exception:
             replacements.append(f"\n```latex\n{formula.strip()}\n```\n")
 
-    # Reconstruye el texto sustituyendo cada bloque $$...$$ por su resultado
     result_parts = []
     last_end = 0
     for match, rep in zip(matches, replacements):
