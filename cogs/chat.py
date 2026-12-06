@@ -2,7 +2,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 from services.gemini import ask_cerebro
-from services.latex_renderer import extract_formulas_and_files
+from services.latex import extract_formulas_and_files
 
 class AIChat(commands.Cog):
     def __init__(self, bot: commands.Bot):
