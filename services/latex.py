@@ -6,7 +6,10 @@ import subprocess
 import tempfile
 import discord
 
-LATEX_BLOCK_PATTERN = re.compile(r"\$\$(.+?)\$\$", re.DOTALL)
+LATEX_BLOCK_PATTERN = re.compile(
+    r"(?:\$\$(.+?)\$\$|\\\[(.+?)\\\]|```(?:latex|tex|math)\s*\n(.+?)\n```)",
+    re.DOTALL | re.IGNORECASE
+)
 
 TEX_TEMPLATE = r"""
 \documentclass[border=0pt]{standalone}
