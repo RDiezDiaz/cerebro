@@ -12,13 +12,18 @@ TEX_TEMPLATE = r"""
 \documentclass[border=0pt]{standalone}
 \usepackage[utf8]{inputenc}
 \usepackage{amsmath,amssymb,amsfonts,mathtools}
+\usepackage{varwidth}
 \usepackage{xcolor}
 \definecolor{discordbg}{HTML}{2B2D31}
 \begin{document}
 \setlength{\fboxsep}{12pt}%
 \colorbox{discordbg}{%
+  \begin{varwidth}{25cm}%
   \color{white}%
-  $\displaystyle %s $%
+  \[
+  %s
+  \]
+  \end{varwidth}%
 }
 \end{document}
 """
@@ -35,14 +40,16 @@ def _compile_latex_sync(formula: str, index: int) -> discord.File:
         with open(tex_path, "w", encoding="utf-8") as f:
             f.write(tex_source)
 
-        subprocess.run(
+        result = subprocess.run(
             ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "formula.tex"],
             cwd=tmpdir,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=True,
+            capture_output=True,
+            text=True,
             timeout=10
         )
+        if result.returncode != 0:
+            print(f"[LaTeX Error] Fórmula:\n{clean_formula}\nLog:\n{result.stdout[-500:]}")
+            raise RuntimeError("Fallo al compilar LaTeX")
 
         subprocess.run(
             ["pdftoppm", "-png", "-r", "300", "-singlefile", pdf_path, png_prefix],
