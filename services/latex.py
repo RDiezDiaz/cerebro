@@ -15,12 +15,8 @@ TEX_TEMPLATE = r"""
 \documentclass[preview,border=10pt]{standalone}
 \usepackage[utf8]{inputenc}
 \usepackage{amsmath,amssymb,amsfonts,mathtools}
-\usepackage{xcolor}
-\definecolor{discordbg}{HTML}{2B2D31}
-\pagecolor{discordbg}
 \begin{document}
 \[
-\color{white}
 %s
 \]
 \end{document}
